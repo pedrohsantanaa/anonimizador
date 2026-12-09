@@ -1,0 +1,32 @@
+﻿# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors and IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local secrets and environment settings
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Logs, temporary files, and local browser profiles
+*.log
+*.tmp
+.tmp/
+tmp/
+.browser-profile-test/
+
+# Local uploads and generated exports (keep test fixtures in tests/)
+uploads/
+exports/

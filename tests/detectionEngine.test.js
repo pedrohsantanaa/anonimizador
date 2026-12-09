@@ -1,0 +1,22 @@
+﻿const {detect,renderText,validateCpf}=window.AnonimizaDetection;
+const {readZip,writeZip}=window.AnonimizaZip;
+const {readDocx,writeDocx}=window.AnonimizaDocx;
+const {readPdf,writePdf}=window.AnonimizaPdf;
+const results=[];
+function assert(condition,message){if(!condition)throw Error(message);}
+function check(name,run){try{run();results.push({name,ok:true});}catch(error){results.push({name,ok:false,error:error.message});}}
+check('valida CPF correto e rejeita dígitos verificadores inválidos',()=>{assert(validateCpf('529.982.247-25'),'CPF válido não aceito');assert(!validateCpf('111.111.111-11'),'CPF repetido aceito');assert(!validateCpf('529.982.247-24'),'CPF inválido aceito');});
+check('detecta CPF e CNPJ válidos',()=>{const found=detect('CPF: 529.982.247-25; CNPJ: 11.222.333/0001-81');assert(found.some(x=>x.category==='CPF'),'CPF não detectado');assert(found.some(x=>x.category==='CNPJ'),'CNPJ não detectado');});
+check('detecta e-mail, telefone, CEP, RG e nome contextual',()=>{const found=detect('Nome: Maria Oliveira\nRG: 12.345.678-X\nE-mail maria@example.com\nTelefone (11) 98765-4321\nCEP 01310-100');for(const category of ['Nome','RG','E-mail','Telefone','CEP'])assert(found.some(x=>x.category===category),`${category} não detectado`);});
+check('detecta informação sensível contextual',()=>{const found=detect('O paciente tem diagnóstico de diabetes tipo 2.');assert(found.some(x=>x.category==='Dado de saúde'&&x.type==='sensivel'),'Dado de saúde não detectado');});
+check('anonimiza todas as ocorrências e preserva o restante',()=>{const text='Contato maria@example.com ou maria@example.com';assert(renderText(text,detect(text))==='Contato [E-MAIL] ou [E-MAIL]','Substituição incorreta');});
+async function processorChecks(){
+ try{const enc=new TextEncoder(),docXml='<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Contato maria@example.com</w:t></w:r></w:p></w:body></w:document>',types='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',rels='<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  const input=writeZip(new Map([['[Content_Types].xml',enc.encode(types)],['_rels/.rels',enc.encode(rels)],['word/document.xml',enc.encode(docXml)],['word/media/image1.png',new Uint8Array([1,2,3])],['docProps/core.xml',enc.encode('original metadata')]]));
+  const parsed=await readDocx(new Uint8Array(await input.arrayBuffer())),findings=detect(parsed.text),output=writeDocx(parsed,findings),outFiles=await readZip(new Uint8Array(await output.arrayBuffer())),outDoc=await readDocx(new Uint8Array(await output.arrayBuffer()));
+  assert(outDoc.text.includes('[E-MAIL]'),'DOCX anonimizado não foi reconstruído');assert(!outDoc.text.includes('maria@example.com'),'DOCX de saída contém o e-mail original');assert(!outFiles.has('word/media/image1.png')&&!outFiles.has('docProps/core.xml'),'DOCX reteve imagem/metadados originais');results.push({name:'lê DOCX e reconstrói pacote só com texto anonimizado',ok:true});
+ }catch(error){results.push({name:'lê DOCX e reconstrói pacote só com texto anonimizado',ok:false,error:error.message});}
+ try{const source='Contato: teste@example.com';const pdf=writePdf(renderText(source,detect(source))),parsed=await readPdf(new Uint8Array(await pdf.arrayBuffer()));assert(parsed.text.includes('[E-MAIL]'),'PDF gerado não contém substituição');assert(!parsed.text.includes('teste@example.com'),'PDF gerado reteve o e-mail original');results.push({name:'gera PDF textual novo sem o dado substituído',ok:true});}catch(error){results.push({name:'gera PDF textual novo sem o dado substituído',ok:false,error:error.message});}
+ const list=document.querySelector('#results');for(const item of results){const li=document.createElement('li');li.textContent=`${item.ok?'PASSOU':'FALHOU'} — ${item.name}${item.error?`: ${item.error}`:''}`;li.style.color=item.ok?'green':'red';list.append(li);}const passed=results.filter(x=>x.ok).length;document.querySelector('#status').textContent=`${passed}/${results.length} testes passaram.`;if(passed!==results.length)document.title='FALHA — '+document.title;
+}
+processorChecks();

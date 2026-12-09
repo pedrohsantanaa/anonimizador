@@ -1,0 +1,60 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15324b">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>AnonimizaDoc — privacidade documental</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script defer src="assets/js/detectionEngine.js"></script>
+  <script defer src="assets/js/zip.js"></script>
+  <script defer src="assets/js/docxProcessor.js"></script>
+  <script defer src="assets/js/pdfProcessor.js"></script>
+  <script defer src="assets/js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="AnonimizaDoc, início"><span class="brand-mark" aria-hidden="true">A</span><span>Anonimiza<span class="brand-light">Doc</span></span></a>
+    <a class="header-link" href="#lgpd">Sobre a LGPD</a>
+  </header>
+  <main id="inicio" class="shell">
+    <section class="intro">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVACIDADE EM PRIMEIRO LUGAR</div>
+      <h1>Anonimize documentos<br><span>com mais controle.</span></h1>
+      <p class="lead">Identifique informações pessoais, revise cada ocorrência e baixe uma cópia anonimizada.</p>
+      <div class="privacy-note" role="note"><span class="lock" aria-hidden="true">◈</span><span><strong>Processamento local no navegador.</strong> Nenhum conteúdo é enviado ou armazenado em servidores externos.</span></div>
+    </section>
+
+    <section class="workspace" aria-label="Anonimização de documento">
+      <div class="step-heading"><span class="step-number">01</span><div><h2>Escolha um documento</h2><p>Seu arquivo permanece neste dispositivo.</p></div></div>
+      <label id="dropzone" class="dropzone" for="file-input" tabindex="0">
+        <span class="upload-icon" aria-hidden="true">↑</span><strong>Arraste um arquivo até aqui</strong><span class="muted">ou <span class="text-link">selecione no dispositivo</span></span>
+        <span class="file-hint">TXT, DOCX ou PDF digital · até 20 MB</span>
+      </label>
+      <input id="file-input" type="file" accept=".txt,text/plain,.pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <p id="file-message" class="message" aria-live="polite"></p>
+      <div class="format-note"><strong>Formatos:</strong> TXT, DOCX e PDF digital com texto selecionável são processados localmente. DOCX e PDF são reconstruídos somente com o texto extraído e anonimizado: imagens, tabelas, estilos, layout e metadados são descartados. A extração de PDF é heurística e pode omitir texto; revise o documento original e o resultado. PDF digitalizado, criptografado ou com texto não reconhecido não pode ser processado.</div>
+
+      <div class="step-heading results-heading"><span class="step-number">02</span><div><h2>Revise as identificações</h2><p>Confirme ou rejeite os itens antes de gerar o arquivo.</p></div></div>
+      <div id="empty-state" class="empty-state"><span aria-hidden="true">⌕</span><p>Selecione um arquivo TXT para começar.</p></div>
+      <section id="review-panel" hidden>
+        <div class="stats" aria-live="polite"><div class="stat-card"><span id="personal-count" class="stat-value">0</span><span>dados pessoais</span></div><div class="stat-card sensitive"><span id="sensitive-count" class="stat-value">0</span><span>dados sensíveis</span></div><div class="stat-card"><span id="category-count" class="stat-value">0</span><span>categorias</span></div></div>
+        <div class="review-layout">
+          <div><div class="list-title"><h3>Ocorrências</h3><button id="toggle-all" class="subtle-button" type="button">Desmarcar todas</button></div><ul id="findings" class="findings"></ul>
+            <form id="manual-form" class="manual-form"><label for="manual-text">Adicionar informação manualmente</label><div class="manual-row"><input id="manual-text" type="text" maxlength="160" placeholder="Digite o texto exato" required><select id="manual-category" aria-label="Categoria"><option value="Nome">Nome</option><option value="CPF">CPF</option><option value="RG">RG</option><option value="E-mail">E-mail</option><option value="Telefone">Telefone</option><option value="Endereço">Endereço</option><option value="Dado sensível">Dado sensível</option><option value="Identificador">Identificador</option></select><button class="add-button" type="submit" aria-label="Adicionar">+</button></div></form>
+          </div>
+          <div class="preview-card"><div class="preview-head"><h3>Pré-visualização</h3><span>RESULTADO</span></div><pre id="preview" class="preview" tabindex="0"></pre></div>
+        </div>
+        <div class="actions"><button id="download-button" class="primary-button" type="button">Baixar TXT anonimizado <span aria-hidden="true">↓</span></button><button id="clear-button" class="clear-button" type="button">Limpar documento</button></div>
+      </section>
+    </section>
+
+    <section class="notice"><span class="notice-icon" aria-hidden="true">i</span><div><strong>A revisão humana é essencial.</strong><p>Identificações automáticas podem falhar. Contexto, imagens e informações combinadas podem permitir reidentificação. Confira o resultado antes de compartilhá-lo.</p></div></section>
+    <section id="lgpd" class="about"><div class="eyebrow">INFORMAÇÃO</div><h2>Sobre a LGPD</h2><p>A Lei nº 13.709/2018 define dado pessoal como informação relacionada a pessoa natural identificada ou identificável e dado pessoal sensível como, entre outros, informações sobre saúde, origem racial ou étnica, religião, opinião política, vida sexual, genética ou biometria.</p><p>A anonimização usa meios técnicos razoáveis disponíveis no momento do tratamento para impedir associação direta ou indireta a uma pessoa. Este protótipo auxilia na revisão, mas não garante conformidade legal nem anonimização irreversível.</p><div class="legal-ref">Referência: LGPD, arts. 5º, 6º, 12 e 46.</div></section>
+  </main>
+  <footer><span>AnonimizaDoc</span><span>Seus arquivos ficam no seu navegador.</span></footer>
+</body>
+</html>
+
+
