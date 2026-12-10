@@ -2,11 +2,11 @@
 
 ## Project Structure & Module Organization
 
-`index.html` and `assets/` form a static browser application. Keep styles in `assets/css/` and feature modules in `assets/js/`: `app.js` coordinates the interface, `detectionEngine.js` handles findings, `docxProcessor.js` and `pdfProcessor.js` parse/export documents, and `zip.js` handles DOCX archives. Browser tests live in `tests/`; requirements live in `docs/prompt.md`.
+`index.html`, `assets/` and `libs/` form a static browser application. Keep styles in `assets/css/` and feature modules in `assets/js/`: `app.js` coordinates the interface, `compat.js` and `inflate.js` provide browser fallbacks, `detectionEngine.js` handles findings, `docxProcessor.js` and `pdfProcessor.js` parse/export documents, and `zip.js` handles DOCX archives. Browser tests live in `tests/`; requirements live in `docs/prompt.md`.
 
 ## Build, Test, and Development Commands
 
-There is no build step or package manager. Run locally with `python -m http.server 8000` and open `http://localhost:8000`. Open `tests/index.html` in the same local server to run the browser-based detection checks.
+There is no build step or package manager. Run locally with `python serve.py` (adds security headers) and open `http://127.0.0.1:8000`, or use `python -m http.server 8000`. Open `tests/index.html` in the same local server to run the browser-based detection and document-processing checks.
 
 ## Coding Style & Naming Conventions
 
@@ -22,4 +22,4 @@ No Git history was available to establish an existing convention. Use short impe
 
 ## Security & Document Handling
 
-Uploaded documents may contain sensitive information. Do not add server uploads, external APIs, analytics, or persistent browser storage. DOCX and PDF exports are reconstructed as text-only files and lose layout, images, metadata, and other structure. Keep this limitation clear in the interface and documentation; do not describe heuristic detection as a guarantee.
+Uploaded documents may contain sensitive information. Do not add server uploads, external APIs, analytics, or persistent browser storage. DOCX exports are edited in place to preserve styles, tables, images, headers and footers while sanitizing document metadata. PDF exports are redacted in place when text streams are compatible; otherwise they are reconstructed as text-only files and lose layout, images, metadata, and other structure. Keep the fallback limitation clear in the interface and documentation; do not describe heuristic detection as a guarantee.

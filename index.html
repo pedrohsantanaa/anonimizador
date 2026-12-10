@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#15324b">
+  <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>AnonimizaDoc — privacidade documental</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
+  <script defer src="libs/fflate.js"></script>
+  <script defer src="assets/js/compat.js"></script>
+  <script defer src="assets/js/inflate.js"></script>
   <script defer src="assets/js/detectionEngine.js"></script>
   <script defer src="assets/js/zip.js"></script>
   <script defer src="assets/js/docxProcessor.js"></script>
@@ -34,12 +39,21 @@
       </label>
       <input id="file-input" type="file" accept=".txt,text/plain,.pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <p id="file-message" class="message" aria-live="polite"></p>
-      <div class="format-note"><strong>Formatos:</strong> TXT, DOCX e PDF digital com texto selecionável são processados localmente. DOCX e PDF são reconstruídos somente com o texto extraído e anonimizado: imagens, tabelas, estilos, layout e metadados são descartados. A extração de PDF é heurística e pode omitir texto; revise o documento original e o resultado. PDF digitalizado, criptografado ou com texto não reconhecido não pode ser processado.</div>
+      <ol id="process-steps" class="process-steps" aria-live="polite" hidden>
+        <li data-step="0">Lendo documento</li>
+        <li data-step="1">Extraindo informações</li>
+        <li data-step="2">Identificando dados pessoais</li>
+        <li data-step="3">Identificando dados sensíveis</li>
+        <li data-step="4">Aplicando anonimização</li>
+        <li data-step="5">Preparando documento para download</li>
+      </ol>
+      <div class="format-note"><strong>Formatos:</strong> TXT, DOCX e PDF digital com texto selecionável são processados localmente. O DOCX mantém estilos, tabelas, imagens, cabeçalhos e rodapés; os metadados de autoria são removidos. No PDF, a redação preserva o layout quando os fluxos de texto são compatíveis; caso contrário, o resultado é reconstruído como texto simples e o aviso é exibido. A extração de PDF é heurística e pode omitir texto; revise o documento original e o resultado. PDF digitalizado, criptografado ou com texto não reconhecido não pode ser processado.</div>
 
       <div class="step-heading results-heading"><span class="step-number">02</span><div><h2>Revise as identificações</h2><p>Confirme ou rejeite os itens antes de gerar o arquivo.</p></div></div>
-      <div id="empty-state" class="empty-state"><span aria-hidden="true">⌕</span><p>Selecione um arquivo TXT para começar.</p></div>
+      <div id="empty-state" class="empty-state"><span aria-hidden="true">⌕</span><p>Selecione um arquivo TXT, DOCX ou PDF para começar.</p></div>
       <section id="review-panel" hidden>
         <div class="stats" aria-live="polite"><div class="stat-card"><span id="personal-count" class="stat-value">0</span><span>dados pessoais</span></div><div class="stat-card sensitive"><span id="sensitive-count" class="stat-value">0</span><span>dados sensíveis</span></div><div class="stat-card"><span id="category-count" class="stat-value">0</span><span>categorias</span></div></div>
+        <div id="category-filters" class="category-filters" aria-label="Anonimizar por categoria" hidden></div>
         <div class="review-layout">
           <div><div class="list-title"><h3>Ocorrências</h3><button id="toggle-all" class="subtle-button" type="button">Desmarcar todas</button></div><ul id="findings" class="findings"></ul>
             <form id="manual-form" class="manual-form"><label for="manual-text">Adicionar informação manualmente</label><div class="manual-row"><input id="manual-text" type="text" maxlength="160" placeholder="Digite o texto exato" required><select id="manual-category" aria-label="Categoria"><option value="Nome">Nome</option><option value="CPF">CPF</option><option value="RG">RG</option><option value="E-mail">E-mail</option><option value="Telefone">Telefone</option><option value="Endereço">Endereço</option><option value="Dado sensível">Dado sensível</option><option value="Identificador">Identificador</option></select><button class="add-button" type="submit" aria-label="Adicionar">+</button></div></form>
