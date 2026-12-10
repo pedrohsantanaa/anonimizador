@@ -1,6 +1,9 @@
 ﻿(()=>{
 'use strict';
 const inflate=window.AnonimizaInflate;
+const MAX_STREAM_SIZE=64*1024*1024;
+const MAX_TOTAL_INFLATED=128*1024*1024;
+const CANCEL_MESSAGE='Processamento cancelado.';
 function latin1(bytes){
   let out='';
   for(let i=0;i<bytes.length;i+=8192)out+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -110,6 +113,18 @@ function isStreamKeyword(raw,index){
   const before=raw.slice(Math.max(0,index-100),index);
   return />>\s*$/.test(before)||/\]\s*$/.test(before);
 }
+function inspectPdfStructures(raw){
+  const structures=[];
+  if(/\/Annots\b/.test(raw))structures.push('anotações ou comentários');
+  if(/\/AcroForm\b/.test(raw)||/\/XFA\b/.test(raw))structures.push('campos de formulário');
+  if(/\/EmbeddedFiles\b/.test(raw))structures.push('arquivos anexados');
+  if(/\/JavaScript\b/.test(raw)||/\/JS(?=[\s(<])/.test(raw))structures.push('scripts embutidos');
+  if(/\/Type\s*\/Sig\b/.test(raw)||/\/ByteRange\b/.test(raw))structures.push('assinatura digital');
+  return {structures,images:/\/Subtype\s*\/Image\b/.test(raw)};
+}
+function yieldToUi(){
+  return new Promise(resolve=>setTimeout(resolve,0));
+}
 function streamLength(dictionary,start,end,bytes){
   const indirect=/\/Length\s+\d+\s+\d+\s+R\b/.test(dictionary);
   const lengthMatch=indirect?null:dictionary.match(/\/Length\s+(\d+)\b/);
@@ -119,17 +134,21 @@ function streamLength(dictionary,start,end,bytes){
   while(streamEnd>start&&[10,13].includes(bytes[streamEnd-1]))streamEnd--;
   return streamEnd-start;
 }
-async function readPdf(bytes){
+async function readPdf(bytes,options){
   if(!(bytes instanceof Uint8Array))throw Error('Conteúdo PDF inválido.');
   const header=latin1(bytes.subarray(0,Math.min(bytes.length,16)));
   if(!header.startsWith('%PDF-'))throw Error('Assinatura PDF inválida.');
   const raw=latin1(bytes);
   if(/\/Encrypt\b/.test(raw))throw Error('PDF criptografado ou protegido por senha não é suportado.');
+  const settings=options||{};
+  const structure=inspectPdfStructures(raw);
   const streams=[];
   const tokens=[];
   let text='';
   let cursor=0;
+  let inflatedTotal=0;
   while(true){
+    if(settings.isCancelled&&settings.isCancelled())throw Error(CANCEL_MESSAGE);
     const keyword=raw.indexOf('stream',cursor);
     if(keyword<0)break;
     if(!isStreamKeyword(raw,keyword)){cursor=keyword+6;continue;}
@@ -148,7 +167,15 @@ async function readPdf(bytes){
     const predictor=/\/DecodeParms\b/.test(dictionary)&&/\/Predictor\s+(?:[2-9]|1[0-5])\b/.test(dictionary);
     let data=null;
     if(compressed){
-      try{data=await inflate.zlib(bytes.slice(dataStart,dataEnd));}catch{data=null;}
+      const remaining=Math.min(MAX_STREAM_SIZE,MAX_TOTAL_INFLATED-inflatedTotal);
+      if(remaining<=0)throw Error('PDF contém conteúdo descompactado acima do limite total de 128 MB.');
+      try{
+        data=await inflate.zlib(bytes.slice(dataStart,dataEnd),remaining);
+      }catch(error){
+        if(error&&error.message===inflate.LIMIT_MESSAGE)throw Error('PDF contém conteúdo descompactado acima do limite permitido.');
+        data=null;
+      }
+      if(data)inflatedTotal+=data.length;
     }else if(!hasFilter){
       data=bytes.slice(dataStart,dataEnd);
     }
@@ -172,12 +199,20 @@ async function readPdf(bytes){
       }
     }
     cursor=end+9;
+    if(streams.length%8===0)await yieldToUi();
   }
   if(!text.trim())throw Error('Não foi encontrado texto selecionável. PDFs digitalizados exigem OCR, ainda indisponível.');
   const warnings=[];
   if(streams.some(stream=>stream.unsupported))warnings.push('Alguns fluxos usam filtros não suportados; parte do texto pode não ter sido identificada.');
   if(streams.some(stream=>stream.predictor))warnings.push('Alguns fluxos usam preditores; parte do texto pode não ter sido identificada.');
-  return {text,bytes,streams,tokens,warnings};
+  const forceText=structure.structures.length>0;
+  if(forceText){
+    warnings.push(`O PDF contém ${structure.structures.join(', ')}; para não reter dados fora do texto, a saída será reconstruída como texto simples.`);
+  }
+  if(structure.images){
+    warnings.push('O PDF contém imagens; texto dentro de imagens não é lido nem anonimizado.');
+  }
+  return {text,bytes,streams,tokens,warnings,forceText};
 }
 function storedBlockPadding(size){
   if(size<0)return null;
@@ -399,14 +434,15 @@ function writePdf(documentOrText,findings){
   }
   const list=findings||[];
   const hasAccepted=list.some(item=>item.accepted);
-  if(!hasAccepted||!coverageRisk(documentOrText)){
+  if(!documentOrText.forceText&&(!hasAccepted||!coverageRisk(documentOrText))){
     const redacted=redactInPlace(documentOrText,list);
     if(redacted)return redacted;
   }
   const text=window.AnonimizaDetection.renderText(documentOrText.text,list);
   const blob=reconstructPdf(text);
   blob.preserved=false;
-  blob.warnings=(documentOrText.warnings||[]).concat(['O PDF foi reconstruído como texto simples; layout, imagens e metadados originais não foram preservados.']);
+  const structureNote=documentOrText.forceText?'Anotações, formulários, anexos, scripts e assinatura não foram preservados. ':'';
+  blob.warnings=(documentOrText.warnings||[]).concat([`${structureNote}O PDF foi reconstruído como texto simples; layout, imagens e metadados originais não foram preservados.`]);
   return blob;
 }
 window.AnonimizaPdf={readPdf,writePdf};

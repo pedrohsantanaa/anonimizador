@@ -160,7 +160,7 @@ const patterns=[
   }
 ];
 
-const nameRule=/\b(?:nome(?: completo)?|paciente|titular|servidor(?:a)?|respons[aá]vel|declarante|cliente|aluno(?:a)?)[ \t]*:[ \t]*([\p{Lu}][\p{L}'’-]+(?:[ \t]+[\p{Lu}][\p{L}'’-]+){1,4})/giu;
+const nameRule=/\b(?:nome(?: completo)?|paciente|titular|servidor(?:a)?|respons[aá]vel|declarante|cliente|aluno(?:a)?)[ \t]*:[ \t]*([\p{Lu}][\p{L}'’-]+(?:[ \t]+(?:d[aeo]s?|e)[ \t]+[\p{Lu}][\p{L}'’-]+|[ \t]+[\p{Lu}][\p{L}'’-]+){1,5})/giu;
 
 function addFinding(list,text,category,type,start,end,extra){
   if(!text||start<0||end<=start)return;

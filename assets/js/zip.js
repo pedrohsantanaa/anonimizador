@@ -4,6 +4,9 @@ const encoder=new TextEncoder();
 const inflateRaw=window.AnonimizaInflate
   ?window.AnonimizaInflate.raw
   :async()=>{throw Error('Descompactação ZIP não disponível.');};
+const MAX_ENTRIES=4096;
+const MAX_ENTRY_SIZE=64*1024*1024;
+const MAX_TOTAL_SIZE=128*1024*1024;
 function u16(value){return [value&255,(value>>>8)&255];}
 function u32(value){return [value&255,(value>>>8)&255,(value>>>16)&255,(value>>>24)&255];}
 function read16(bytes,offset){return bytes[offset]|bytes[offset+1]<<8;}
@@ -38,8 +41,10 @@ async function readZip(bytes){
   const centralSize=read32(bytes,eocd+12);
   const centralStart=read32(bytes,eocd+16);
   if(count===0xffff||centralStart===0xffffffff||centralSize===0xffffffff)throw Error('DOCX ZIP64 não suportado.');
+  if(count>MAX_ENTRIES)throw Error(`DOCX com mais de ${MAX_ENTRIES} entradas não é suportado.`);
   safeRange(bytes,centralStart,centralSize,'diretório central');
   const files=new Map();
+  let totalSize=0;
   let pointer=centralStart;
   for(let index=0;index<count;index++){
     safeRange(bytes,pointer,46,'cabeçalho central');
@@ -61,13 +66,18 @@ async function readZip(bytes){
     if(read32(bytes,offset)!==0x04034b50)throw Error('Entrada ZIP inválida.');
     const localName=read16(bytes,offset+26);
     const localExtra=read16(bytes,offset+28);
+    const localSize=read32(bytes,offset+22);
     safeRange(bytes,offset+30,localName+localExtra,'cabeçalho local da entrada');
+    const declared=Math.max(size,localSize);
+    if(declared>MAX_ENTRY_SIZE)throw Error('DOCX contém uma entrada acima do limite expandido de 64 MB.');
+    totalSize+=declared;
+    if(totalSize>MAX_TOTAL_SIZE)throw Error('DOCX expandido acima do limite total de 128 MB.');
     const start=offset+30+localName+localExtra;
     safeRange(bytes,start,compressed,'conteúdo compactado');
     const packed=bytes.slice(start,start+compressed);
     let data;
     if(method===0)data=packed;
-    else if(method===8)data=await inflateRaw(packed);
+    else if(method===8)data=await inflateRaw(packed,MAX_ENTRY_SIZE);
     else throw Error(`Compressão DOCX não suportada (${method}).`);
     if(data.length!==size||crc32(data)!==crc)throw Error('Integridade DOCX inválida.');
     files.set(name,data);

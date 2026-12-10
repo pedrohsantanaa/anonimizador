@@ -39,6 +39,7 @@
       </label>
       <input id="file-input" type="file" accept=".txt,text/plain,.pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <p id="file-message" class="message" aria-live="polite"></p>
+      <button id="cancel-button" class="cancel-button" type="button" hidden>Cancelar processamento</button>
       <ol id="process-steps" class="process-steps" aria-live="polite" hidden>
         <li data-step="0">Lendo documento</li>
         <li data-step="1">Extraindo informações</li>
@@ -47,12 +48,13 @@
         <li data-step="4">Aplicando anonimização</li>
         <li data-step="5">Preparando documento para download</li>
       </ol>
-      <div class="format-note"><strong>Formatos:</strong> TXT, DOCX e PDF digital com texto selecionável são processados localmente. O DOCX mantém estilos, tabelas, imagens, cabeçalhos e rodapés; os metadados de autoria são removidos. No PDF, a redação preserva o layout quando os fluxos de texto são compatíveis; caso contrário, o resultado é reconstruído como texto simples e o aviso é exibido. A extração de PDF é heurística e pode omitir texto; revise o documento original e o resultado. PDF digitalizado, criptografado ou com texto não reconhecido não pode ser processado.</div>
+      <div class="format-note"><strong>Formatos:</strong> TXT, DOCX e PDF digital com texto selecionável, até 20 MB, são processados localmente. O DOCX mantém estilos, tabelas, imagens, cabeçalhos e rodapés; metadados de autoria são removidos, assinaturas e objetos incorporados são descartados. No PDF, a redação preserva o layout quando os fluxos de texto são compatíveis; se houver anotações, formulários, anexos, scripts ou assinatura, o resultado é reconstruído como texto simples para não reter conteúdo fora do texto. A extração de PDF é heurística e pode omitir texto. Imagens não são lidas: dados dentro delas não são anonimizados. Revise sempre o documento original e o resultado. PDF digitalizado, criptografado ou com texto não reconhecido não pode ser processado.</div>
 
       <div class="step-heading results-heading"><span class="step-number">02</span><div><h2>Revise as identificações</h2><p>Confirme ou rejeite os itens antes de gerar o arquivo.</p></div></div>
       <div id="empty-state" class="empty-state"><span aria-hidden="true">⌕</span><p>Selecione um arquivo TXT, DOCX ou PDF para começar.</p></div>
       <section id="review-panel" hidden>
         <div class="stats" aria-live="polite"><div class="stat-card"><span id="personal-count" class="stat-value">0</span><span>dados pessoais</span></div><div class="stat-card sensitive"><span id="sensitive-count" class="stat-value">0</span><span>dados sensíveis</span></div><div class="stat-card"><span id="category-count" class="stat-value">0</span><span>categorias</span></div></div>
+        <ul id="risk-notes" class="risk-notes" aria-live="polite" hidden></ul>
         <div id="category-filters" class="category-filters" aria-label="Anonimizar por categoria" hidden></div>
         <div class="review-layout">
           <div><div class="list-title"><h3>Ocorrências</h3><button id="toggle-all" class="subtle-button" type="button">Desmarcar todas</button></div><ul id="findings" class="findings"></ul>
@@ -64,7 +66,7 @@
       </section>
     </section>
 
-    <section class="notice"><span class="notice-icon" aria-hidden="true">i</span><div><strong>A revisão humana é essencial.</strong><p>Identificações automáticas podem falhar. Contexto, imagens e informações combinadas podem permitir reidentificação. Confira o resultado antes de compartilhá-lo.</p></div></section>
+    <section class="notice"><span class="notice-icon" aria-hidden="true">i</span><div><strong>A revisão humana é essencial.</strong><p>Identificações automáticas podem falhar. Imagens, anexos e objetos incorporados não são analisados. Contexto e informações combinadas podem permitir reidentificação. Confira o resultado antes de compartilhá-lo.</p></div></section>
     <section id="lgpd" class="about"><div class="eyebrow">INFORMAÇÃO</div><h2>Sobre a LGPD</h2><p>A Lei nº 13.709/2018 define dado pessoal como informação relacionada a pessoa natural identificada ou identificável e dado pessoal sensível como, entre outros, informações sobre saúde, origem racial ou étnica, religião, opinião política, vida sexual, genética ou biometria.</p><p>A anonimização usa meios técnicos razoáveis disponíveis no momento do tratamento para impedir associação direta ou indireta a uma pessoa. Este protótipo auxilia na revisão, mas não garante conformidade legal nem anonimização irreversível.</p><div class="legal-ref">Referência: LGPD, arts. 5º, 6º, 12 e 46.</div></section>
   </main>
   <footer><span>AnonimizaDoc</span><span>Seus arquivos ficam no seu navegador.</span></footer>

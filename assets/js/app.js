@@ -34,6 +34,8 @@ const findingsNode=document.querySelector('#findings');
 const preview=document.querySelector('#preview');
 const processSteps=document.querySelector('#process-steps');
 const categoryFilters=document.querySelector('#category-filters');
+const riskNotes=document.querySelector('#risk-notes');
+const cancelButton=document.querySelector('#cancel-button');
 const downloadButton=document.querySelector('#download-button');
 const toggleAll=document.querySelector('#toggle-all');
 const manualForm=document.querySelector('#manual-form');
@@ -53,6 +55,7 @@ let currentUrl=null;
 let docxDocument=null;
 let pdfDocument=null;
 let loading=false;
+let loadTicket=0;
 let findingsScroll=0;
 let stepTimer=null;
 let showTimer=null;
@@ -61,6 +64,17 @@ function setMessage(text,kind){
   message.textContent=text||'';
   message.classList.toggle('error',kind==='error');
   message.classList.toggle('ok',kind==='ok');
+}
+function renderRisks(list){
+  const items=(list||[]).filter(Boolean);
+  const fragment=document.createDocumentFragment();
+  for(const text of items){
+    const item=document.createElement('li');
+    item.textContent=text;
+    fragment.append(item);
+  }
+  replaceChildren(riskNotes,fragment);
+  riskNotes.hidden=!items.length;
 }
 function tick(){
   return new Promise(resolve=>setTimeout(resolve,0));
@@ -237,6 +251,8 @@ function clearAll(){
   processSteps.hidden=true;
   resetSteps();
   dropzone.classList.remove('loading','dragging');
+  cancelButton.hidden=true;
+  renderRisks([]);
   downloadButton.disabled=false;
   setMessage('');
 }
@@ -246,8 +262,20 @@ function verifyFile(ext,bytes){
   if(ext==='docx')return bytes[0]===0x50&&bytes[1]===0x4b;
   return false;
 }
+function cancelLoad(){
+  if(!loading)return;
+  loadTicket++;
+  loading=false;
+  input.disabled=false;
+  dropzone.classList.remove('loading','dragging');
+  processSteps.hidden=true;
+  resetSteps();
+  cancelButton.hidden=true;
+  setMessage('Processamento cancelado.','');
+}
 async function loadFile(file){
   if(loading)return;
+  const ticket=++loadTicket;
   clearAll();
   if(!file)return;
   if(file.size>MAX_SIZE){
@@ -267,10 +295,12 @@ async function loadFile(file){
   loading=true;
   input.disabled=true;
   dropzone.classList.add('loading');
+  cancelButton.hidden=false;
   processSteps.hidden=false;
   setStep(0);
   try{
     const bytes=new Uint8Array(await file.arrayBuffer());
+    if(ticket!==loadTicket)return;
     setStep(1);
     await tick();
     if(!verifyFile(ext,bytes))throw Error('A assinatura do arquivo não corresponde à extensão informada.');
@@ -281,16 +311,19 @@ async function loadFile(file){
         throw Error('O arquivo TXT não está em UTF-8 válido.');
       }
     }else if(ext==='pdf'){
-      const parsed=await readPdf(bytes);
+      const parsed=await readPdf(bytes,{isCancelled:()=>ticket!==loadTicket});
+      if(ticket!==loadTicket)throw Error('Processamento cancelado.');
       pdfDocument=parsed;
       sourceText=parsed.text;
     }else{
       const parsed=await readDocx(bytes);
+      if(ticket!==loadTicket)throw Error('Processamento cancelado.');
       docxDocument=parsed;
       sourceText=parsed.text;
     }
     setStep(2);
     await tick();
+    if(ticket!==loadTicket)return;
     findings=detect(sourceText);
     setStep(3);
     await tick();
@@ -298,6 +331,7 @@ async function loadFile(file){
     await tick();
     setStep(5);
     await tick();
+    if(ticket!==loadTicket)return;
     sourceName=file.name;
     sourceFormat=ext;
     findingsScroll=0;
@@ -306,25 +340,33 @@ async function loadFile(file){
     renderFilters();
     updateSummary();
     finishSteps();
-    const warnings=ext==='pdf'&&pdfDocument?(pdfDocument.warnings||[]):[];
-    const caution=ext==='docx'
-      ?' DOCX editado no lugar, preservando estilos, tabelas, imagens, cabeçalhos e rodapés; metadados de autoria removidos.'
-      :ext==='pdf'
-        ?' PDF processado com preservação de layout quando os fluxos de texto são compatíveis; caso contrário, o resultado será reconstruído como texto simples.'
-        :'';
-    const warningText=warnings.length?` ${warnings.join(' ')}`:'';
-    setMessage(`${file.name} · ${(file.size/1024).toFixed(1)} KB · ${findings.length} ocorrência(s) para revisar.${caution}${warningText}`,'ok');
+    const warnings=[
+      ...(ext==='pdf'&&pdfDocument?pdfDocument.warnings||[]:[]),
+      ...(ext==='docx'&&docxDocument?docxDocument.warnings||[]:[])
+    ];
+    renderRisks(warnings);
+    setMessage(`${file.name} · ${(file.size/1024).toFixed(1)} KB · ${findings.length} ocorrência(s) para revisar.`,'ok');
   }catch(error){
+    if(ticket!==loadTicket)return;
     clearAll();
     setMessage(error?.message||'Não foi possível processar este documento.','error');
   }finally{
-    loading=false;
-    input.disabled=false;
-    dropzone.classList.remove('loading');
-    setStep(processSteps.hidden?0:processSteps.children.length);
+    if(ticket===loadTicket){
+      loading=false;
+      input.disabled=false;
+      dropzone.classList.remove('loading');
+      cancelButton.hidden=true;
+      setStep(processSteps.hidden?0:processSteps.children.length);
+    }
   }
 }
 input.addEventListener('change',()=>loadFile(input.files?.[0]));
+cancelButton.addEventListener('click',cancelLoad);
+for(const name of ['dragover','drop']){
+  document.addEventListener(name,event=>{
+    if(!dropzone.contains(event.target))event.preventDefault();
+  });
+}
 for(const name of ['dragenter','dragover']){
   dropzone.addEventListener(name,event=>{
     event.preventDefault();
@@ -422,7 +464,10 @@ downloadButton.addEventListener('click',async()=>{
     anchor.remove();
     const notes=[];
     if(!accepted.length)notes.push('Nenhuma ocorrência marcada; o texto foi mantido.');
-    if(sourceFormat==='docx')notes.push('DOCX editado no lugar, com metadados de autoria removidos.');
+    if(sourceFormat==='docx'){
+      notes.push('DOCX editado no lugar, com metadados de autoria removidos.');
+      for(const warning of docxDocument?.warnings||[])notes.push(warning);
+    }
     if(sourceFormat==='pdf'){
       if(blob.preserved)notes.push('PDF anonimizado preservando layout e imagens; os trechos identificados foram apagados.');
       else notes.push('PDF reconstruído como texto simples; layout, imagens e metadados não foram preservados.');

@@ -4,7 +4,8 @@ const {readZip,writeZip}=window.AnonimizaZip;
 const decoder=new TextDecoder('utf-8',{fatal:true});
 const encoder=new TextEncoder();
 const TEXT_PART=/^word\/(?:document|header\d+|footer\d+|footnotes|endnotes|comments)\.xml$/;
-const TOKEN_REGEX=/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<\/w:p>/g;
+const TEXT_TAGS='t|delText|instrText|delInstrText';
+const TOKEN_REGEX=new RegExp(`<w:(${TEXT_TAGS})(?:\\s[^>]*)?>([\\s\\S]*?)<\\/w:\\1>|<\\/w:p>`,'g');
 
 function decodeXml(value){
   return value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(all,entity)=>{
@@ -33,6 +34,48 @@ function partOrder(name){
   return 3;
 }
 
+function removeRelationships(files,remove){
+  for(const [name,data] of [...files]){
+    if(!/\.rels$/i.test(name))continue;
+    let text;
+    try{text=decoder.decode(data);}catch{continue;}
+    const cleaned=text.replace(/<Relationship\b[^>]*\/>/gi,tag=>remove(tag)?'':tag);
+    if(cleaned!==text)files.set(name,encoder.encode(cleaned));
+  }
+}
+function removeContentTypes(files,remove){
+  const types=files.get('[Content_Types].xml');
+  if(!types)return;
+  let text;
+  try{text=decoder.decode(types);}catch{return;}
+  const cleaned=text.replace(/<Override\b[^>]*\/>/gi,tag=>{
+    const part=tag.match(/PartName="([^"]*)"/i);
+    return part&&remove(part[1])?'':tag;
+  });
+  if(cleaned!==text)files.set('[Content_Types].xml',encoder.encode(cleaned));
+}
+function removeUnsafeParts(files){
+  const removed=[];
+  for(const name of [...files.keys()]){
+    if(/^_xmlsignatures\//i.test(name)||/^word\/embeddings\//i.test(name)||/^word\/afchunk\./i.test(name)){
+      files.delete(name);
+      removed.push(name);
+    }
+  }
+  if(!removed.length)return;
+  removeRelationships(files,tag=>/Target="[^"]*(?:_xmlsignatures\/|embeddings\/|afchunk\.)/i.test(tag)
+    ||/relationships\/digital-signature/i.test(tag));
+  removeContentTypes(files,part=>/^\/(?:_xmlsignatures|word\/embeddings|word\/afchunk)/i.test(part));
+}
+function stripEmbeddedElements(files){
+  for(const [name,data] of [...files]){
+    if(!TEXT_PART.test(name))continue;
+    let text;
+    try{text=decoder.decode(data);}catch{continue;}
+    const cleaned=text.replace(/<w:object\b[\s\S]*?<\/w:object>/gi,'').replace(/<w:altChunk\b[^>]*\/>/gi,'');
+    if(cleaned!==text)files.set(name,encoder.encode(cleaned));
+  }
+}
 function sanitizeMetadata(files){
   const core='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>';
   const app='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>';
@@ -56,13 +99,27 @@ function sanitizeMetadata(files){
     const cleaned=text.replace(/<Override\b[^>]*PartName="\/docProps\/(?:custom|thumbnail)[^"]*"[^>]*\/>/gi,'');
     if(cleaned!==text)files.set('[Content_Types].xml',encoder.encode(cleaned));
   }
+  removeUnsafeParts(files);
+  stripEmbeddedElements(files);
   for(const [name,data] of [...files]){
     if(!/^word\/[^/]+\.xml$/i.test(name))continue;
     let text;
     try{text=decoder.decode(data);}catch{continue;}
-    const cleaned=text.replace(/<[^>]+>/g,tag=>tag.replace(/(\b[\w.-]+:(?:author|initials)\s*=\s*")[^"]*(")/gi,'$1$2'));
+    const cleaned=text.replace(/<[^>]+>/g,tag=>tag.replace(/(\b(?:[\w.-]+:)?(?:author|initials|userId)\s*=\s*")[^"]*(")/gi,'$1$2'));
     if(cleaned!==text)files.set(name,encoder.encode(cleaned));
   }
+}
+function packageWarnings(files,xmlParts){
+  const names=[...files.keys()];
+  const warnings=[];
+  if(names.some(name=>/^word\/media\//i.test(name)))warnings.push('O DOCX contém imagens; dados dentro de imagens não são lidos nem anonimizados.');
+  if(names.some(name=>/^word\/embeddings\//i.test(name)))warnings.push('Objetos incorporados capazes de guardar dados pessoais são removidos do arquivo.');
+  if(names.some(name=>/^word\/afchunk\./i.test(name))||[...xmlParts.values()].some(xml=>/<w:altChunk\b/i.test(xml)))warnings.push('Conteúdo alternativo (altChunk) é removido do arquivo.');
+  if(names.some(name=>/^customXml\//i.test(name)))warnings.push('Partes customXml podem guardar dados pessoais e não são verificadas.');
+  if(names.some(name=>/^word\/charts\//i.test(name)||/^word\/diagrams\//i.test(name)))warnings.push('Gráficos e diagramas podem conter dados em cache que não são verificados.');
+  if(names.some(name=>/vbaProject\.bin$/i.test(name)))warnings.push('O DOCX contém macros; o código não é analisado.');
+  if(names.some(name=>/^_xmlsignatures\//i.test(name)))warnings.push('A assinatura digital é removida e deixa de ser válida.');
+  return warnings;
 }
 
 async function readDocx(bytes){
@@ -80,8 +137,8 @@ async function readDocx(bytes){
     TOKEN_REGEX.lastIndex=0;
     let match;
     while((match=TOKEN_REGEX.exec(xml))!==null){
-      if(match[1]!==undefined){
-        const raw=match[1];
+      if(match[2]!==undefined){
+        const raw=match[2];
         const contentStart=match.index+match[0].indexOf('>')+1;
         const decoded=decodeXml(raw);
         const globalStart=text.length;
@@ -94,7 +151,7 @@ async function readDocx(bytes){
     text+='\n';
   }
   if(!text.trim())throw Error('Não foi encontrado texto editável no DOCX.');
-  return {text,files,xmlParts,segments,parts};
+  return {text,files,xmlParts,segments,parts,warnings:packageWarnings(files,xmlParts)};
 }
 
 function redactSegment(segment,findings){
